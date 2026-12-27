@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from copy import deepcopy
 import json
 import re
 from datetime import datetime, timedelta
@@ -180,7 +181,6 @@ class VoicajLLM:
         """Анализирует обратную связь и определяет области для улучшения"""
         improvements = {
             'description_improvements': [],
-            'date_improvements': [],
             'tag_improvements': [],
             'title_improvements': [],
             'priority_improvements': []
@@ -190,9 +190,6 @@ class VoicajLLM:
         
         if 'описание' in feedback_lower and ('общее' in feedback_lower or 'мало' in feedback_lower):
             improvements['description_improvements'].append('make_more_specific')
-            
-        if 'дата' in feedback_lower and ('неправильная' in feedback_lower or 'неверная' in feedback_lower):
-            improvements['date_improvements'].append('fix_date')
             
         if 'тег' in feedback_lower and ('нет' in feedback_lower or 'мало' in feedback_lower):
             improvements['tag_improvements'].append('add_more_tags')
@@ -204,16 +201,12 @@ class VoicajLLM:
         
     def _apply_improvements(self, original_output: List[Dict], improvements: Dict[str, List[str]]) -> List[Dict]:
         """Применяет улучшения к исходному выводу"""
-        improved_output = original_output.copy()
+        improved_output = deepcopy(original_output)
         
         for item in improved_output:
             # Улучшаем описания
             if 'make_more_specific' in improvements['description_improvements']:
                 item['description'] = self._make_description_more_specific(item['description'], item['type'])
-                
-            # Исправляем даты
-            if 'fix_date' in improvements['date_improvements'] and 'dueDate' in item:
-                item['dueDate'] = self._fix_date(item['dueDate'])
                 
             # Добавляем теги
             if 'add_more_tags' in improvements['tag_improvements']:
@@ -233,13 +226,6 @@ class VoicajLLM:
             elif 'задача' in description.lower():
                 return "Выполнить поставленную задачу в соответствии с требованиями"
         return description
-        
-    def _fix_date(self, date_str: str) -> str:
-        """Исправляет дату"""
-        # Простая логика исправления даты
-        if '2025-10-08' in date_str:
-            return date_str.replace('2025-10-08', '2025-10-07')
-        return date_str
         
     def _add_more_tags(self, tags: List[str], task_type: str) -> List[str]:
         """Добавляет больше тегов"""
@@ -279,6 +265,7 @@ class VoicajLLM:
     def analyze_text(self, text: str) -> List[Dict[str, Any]]:
         """Анализирует текст"""
         # Всегда создаем новый анализ, а не возвращаем старые примеры
+        self.current_date = datetime.now()
         detected_types = self._detect_types(text.lower())
         
         if len(detected_types) == 0:
