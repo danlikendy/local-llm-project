@@ -1,6 +1,6 @@
 # Voicaj · Local structured extraction
 
-[Interactive study](https://danlikendy.github.io/local_llm_project/) · A hybrid prototype combines parsing rules with a pretrained language model. JSON validity is only the first evaluation step.
+[Interactive study](https://danlikendy.github.io/local-llm-project/) · A hybrid prototype combines parsing rules with a pretrained language model. JSON validity is only the first evaluation step.
 
 Counts are hypothetical. The project needs a labeled Russian-language benchmark before claiming a quality advantage. Initial model download requires connectivity.
 
