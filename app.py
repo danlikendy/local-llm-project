@@ -9,7 +9,7 @@ import sqlite3
 import uuid
 from datetime import datetime
 from flask import Flask, render_template, request, jsonify, session
-from flask_cors import CORS
+import secrets
 
 # Fix console encoding for Windows
 if sys.platform.startswith('win'):
@@ -17,8 +17,8 @@ if sys.platform.startswith('win'):
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8', errors='replace')
 
 app = Flask(__name__)
-app.secret_key = 'your-secret-key-change-this'
-CORS(app)
+app.secret_key = os.environ.get("VOICAJ_SECRET_KEY") or secrets.token_hex(32)
+app.config["MAX_CONTENT_LENGTH"] = 256 * 1024
 
 # Конфигурация
 DATABASE_PATH = "chat_history.db"
@@ -79,16 +79,7 @@ def process_message(message, history=None, json_mode=False):
         # Выбираем режим обработки
         if json_mode:
             # Используем нашу Voicaj LLM для JSON режима
-            print(f"DEBUG: Processing message: {message[:50]}...")
-            
-            # Сначала проверим, какие типы обнаружены
-            detected_types = voicaj_llm._detect_types(message.lower())
-            print(f"DEBUG: Detected types: {detected_types}")
-            
-            result = voicaj_llm.analyze_text(message)
-            print(f"DEBUG: Voicaj LLM returned {len(result)} objects")
-            print(f"DEBUG: Object types: {[obj['type'] for obj in result]}")
-            return result
+            return voicaj_llm.analyze_text(message)
         else:
             # Обычный режим - простой ответ
             return f"Получено сообщение: {message}"
@@ -108,10 +99,10 @@ def index():
 @app.route('/api/chat', methods=['POST'])
 def chat():
     try:
-        # Ensure proper encoding for Russian text
-        request.charset = 'utf-8'
-        data = request.get_json(force=True)
-        message = data.get('message', '').strip()
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not isinstance(data.get('message'), str):
+            return jsonify(error="Expected a JSON message"), 400
+        message = data['message'].strip()
         json_mode = data.get('json_mode', False)  # Получаем режим из запроса
         
         if not message:
@@ -182,38 +173,38 @@ def clear_history():
 
 @app.route('/api/feedback', methods=['POST'])
 def submit_feedback():
-    """Принимает обратную связь для обучения модели"""
+    """Store unreviewed feedback separately from examples used by the model."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or any(
+        not isinstance(data.get(key), str) or not data[key].strip()
+        for key in ("user_input", "feedback")
+    ):
+        return jsonify(error="Заполните запрос и отзыв"), 400
+
     try:
-        data = request.get_json(force=True)
-        user_input = data.get('user_input', '')
-        model_output = data.get('model_output', [])
-        feedback = data.get('feedback', '')
-        
-        if not user_input or not feedback:
-            return jsonify({'error': 'Необходимы user_input и feedback'}), 400
-        
-        # Используем новую систему улучшения
-        improved_output = voicaj_llm.improve_from_feedback(user_input, model_output, feedback)
-        
-        return jsonify({
-            'message': 'Обратная связь принята и модель улучшена',
-            'improved_output': improved_output
-        })
-        
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        with sqlite3.connect(DATABASE_PATH) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS feedback (
+                id INTEGER PRIMARY KEY,
+                user_input TEXT NOT NULL,
+                model_output TEXT NOT NULL,
+                feedback TEXT NOT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )""")
+            db.execute(
+                "INSERT INTO feedback (user_input, model_output, feedback) VALUES (?, ?, ?)",
+                (data["user_input"], json.dumps(data.get("model_output"), ensure_ascii=False),
+                 data["feedback"]),
+            )
+    except sqlite3.Error:
+        return jsonify(error="Не удалось сохранить отзыв"), 500
+    return jsonify(message="Отзыв сохранён локально. Модель не переобучалась.", trained=False)
+
 
 @app.route('/api/models')
 def get_models():
-    try:
-        response = requests.get(f"{OLLAMA_URL}/api/tags", timeout=10)
-        if response.status_code == 200:
-            models = response.json().get('models', [])
-            return jsonify({'models': models})
-        else:
-            return jsonify({'error': 'Не удалось получить список моделей'}), 500
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    models = [{"name": "microsoft/DialoGPT-small"}] if voicaj_llm.llm_model is not None else []
+    return jsonify(models=models)
+
 
 if __name__ == '__main__':
     init_db()
@@ -223,5 +214,4 @@ if __name__ == '__main__':
     print(f"Database: {DATABASE_PATH}")
     print("=" * 50)
     
-    # Запуск в режиме доступности из сети
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(host='127.0.0.1', port=5000, debug=False)

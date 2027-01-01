@@ -1,312 +1,41 @@
 # Voicaj · Local structured extraction
 
-[Interactive study](https://danlikendy.github.io/local-llm-project/) · A hybrid prototype combines parsing rules with a pretrained language model. JSON validity is only the first evaluation step.
+[Inspect a feedback request](https://danlikendy.github.io/local-llm-project/) · [Flask API](app.py) · [Hybrid extractor](hybrid_voicaj_llm.py) · [Route tests](tests/test_api.py)
 
-Counts are hypothetical. The project needs a labeled Russian-language benchmark before claiming a quality advantage. Initial model download requires connectivity.
+Voicaj is a local prototype for turning Russian text into structured records. The Flask app uses HybridVoicajLLM. The hybrid path combines rules with Microsoft DialoGPT-small. The separate [rule-based module](voicaj_llm.py) has its own correction logic.
 
-Прототип извлечения структурированных записей из текста. В гибридном модуле используются правила и предобученная microsoft/DialoGPT-small. Веса загружаются через Transformers.
+## Run locally
 
-## Особенности
+Use a clean Python 3.11 environment and synthetic inputs. Initial model loading may download weights.
 
-- **Гибридная архитектура** - Rule-based система для простых случаев + Neural Network для сложных
-- **Интеллектуальная классификация** - Автоматическое определение типов задач и извлечение метаданных
-- **Структурированный JSON вывод** - Формирование записей в формате Voicaj
-- **Русский язык** - Оптимизировано для работы с русским текстом
-- **Двойной режим** - JSON Mode для структурированного вывода и обычный чат
-- **История разговоров** - Сохранение в локальной SQLite базе данных
-- **REST API** - Готов для интеграции с мобильными приложениями
-- **Веб-интерфейс** - Удобный чат-интерфейс для тестирования
-- **Локальный запуск** - проверьте настройки сети и хранения истории перед обработкой личных данных
-- **Система обучения** - Fine-tuning на основе обратной связи пользователей
-- **Нейронные сети** - Использование Hugging Face Transformers для сложных случаев
-
-## Быстрый запуск
-
-### 1. Запуск сервера
-```bash
-# Запустите скрипт
-.\start_server.bat
-```
-
-### 2. Подключение
-- **Локально**: http://localhost:5000
-- **Из сети**: http://[ВАШ_IP]:5000
-
-### 3. Получение IP адреса
-```bash
-powershell -ExecutionPolicy Bypass -File get_ip.ps1
-```
-
-## Установка
-
-### Требования
-- Python 3.8+
-- PyTorch (для работы с трансформерами)
-- Transformers (Hugging Face)
-
-### Установка зависимостей
-```bash
-# Установка всех необходимых пакетов
-pip install -r requirements.txt
-
-# Или установка по отдельности
-pip install torch transformers flask requests numpy
-```
-
-### Первый запуск
-```bash
-# Запуск сервера
+```sh
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
 python app.py
 ```
 
-## Архитектура
+Open http://127.0.0.1:5000/ in the same browser origin. The development server binds to loopback with debug mode off. It creates a new session key on startup unless you provide VOICAJ_SECRET_KEY through the environment. Keep the service private. It has no account authentication.
 
-### Гибридная Voicaj LLM Model
-- **Rule-based компонент**: Быстрая обработка простых запросов с высокой точностью
-- **Neural Network компонент**: Microsoft DialoGPT для сложных случаев
-- **Классификатор сложности**: Автоматический выбор между компонентами
-- **Генератор JSON**: Создание структурированного вывода
-- **Fine-tuning**: Оптимизация на основе обратной связи пользователей
+## API and storage
 
-### Компоненты системы
-1. **hybrid_voicaj_llm.py** - Гибридная LLM система
-2. **voicaj_llm.py** - Резервная rule-based система
-3. **app.py** - Flask веб-сервер и API
-4. **templates/index.html** - Веб-интерфейс
-4. **chat_history.db** - SQLite база данных
-5. **requirements.txt** - Зависимости Python
+| Endpoint | Behavior |
+| --- | --- |
+| POST /api/chat | Send a JSON message with json_mode set to true for extraction. Plain mode echoes the input. |
+| GET /api/history | Read conversation history for the session. |
+| POST /api/clear | Clear session messages. Feedback remains separate. |
+| POST /api/feedback | Save a request, unverified prediction and comment for later review. |
+| GET /api/models | List the loaded neural model, or an empty list if unavailable. |
 
-## Структура проекта
+Feedback requires nonblank strings in `user_input` and `feedback`. The optional `model_output` is stored as JSON in the feedback table of `chat_history.db`. A successful response reports `trained: false`. Clients that previously consumed `improved_output` should use the acknowledgement instead. Invalid fields return HTTP 400. A database failure returns HTTP 500.
 
-```
-D:\local_ollama_project\
-├── hybrid_voicaj_llm.py   # Гибридная LLM (Rule-based + Neural Network)
-├── voicaj_llm.py          # Старая rule-based система (резерв)
-├── voicaj_trainer.py      # Система обучения модели
-├── voicaj_training_data.json # База примеров обучения
-├── app.py                 # Flask веб-сервер и API
-├── templates/
-│   └── index.html         # Веб-интерфейс с JSON Mode и обратной связью
-├── chat_history.db        # SQLite база данных
-├── requirements.txt       # Python зависимости (включая transformers, torch)
-├── start_server.bat      # Скрипт запуска
-├── .gitignore            # Исключения для Git
-└── README.md             # Документация
+The app limits request bodies to 256 KiB. Conversation records and comments can persist on disk. Avoid personal information in prompts, debug logs and examples. The HTTP route now keeps unreviewed output out of `voicaj_training_data.json`. Existing examples have not been relabeled.
+
+## Test without model weights
+
+```sh
+python -m pip install Flask==2.3.3 pytest
+python -m pytest -q tests/test_api.py tests/test_feedback.py
 ```
 
-## Конфигурация
-
-### Настройка модели
-В файле `voicaj_llm.py` можно изменить:
-- **Паттерны**: Добавить новые паттерны для распознавания типов задач
-- **Теги**: Расширить базу тегов в `tags_keywords`
-- **Обучение**: Добавить примеры в `voicaj_training_data.json`
-
-### Настройка сервера
-В файле `app.py`:
-- **Порт**: `app.run(port=5000)`
-- **Хост**: `app.run(host='0.0.0.0')` для доступа из сети
-
-## Система обучения
-
-Voicaj LLM поддерживает **Fine-tuning** на основе обратной связи пользователей:
-
-### Как работает обучение:
-1. **Пользователь** отправляет запрос и получает ответ модели
-2. **Пользователь** нажимает кнопку "Обратная связь" в веб-интерфейсе
-3. **Пользователь** описывает, что не понравилось в ответе
-4. **Система** анализирует фидбек и генерирует улучшенный ответ
-5. **Модель** сохраняет пример обучения для будущих ответов
-
-### Типы улучшений:
-- **Заголовки**: Более конкретные и описательные названия
-- **Описания**: Детальные объяснения целей и контекста
-- **Даты**: Правильное вычисление относительно текущего времени
-- **Теги**: Точная категоризация по 16 категориям
-- **Приоритеты**: Адекватная оценка важности задач
-
-### База обучения:
-- **9 примеров** покрывающих все сферы жизни
-- **Автоматическое сохранение** в `voicaj_training_data.json`
-- **Контекстное обучение** - модель использует похожие примеры
-
-## Voicaj LLM Schema
-
-API возвращает структурированный JSON на основе анализа пользовательского ввода:
-
-### Поддерживаемые типы:
-- **task** - Задачи, дедлайны, напоминания
-- **diary_entry** - Личные заметки, размышления
-- **habit** - Повторяющиеся действия, цели
-- **health** - Показатели здоровья, сон, шаги
-- **workout** - Физические активности, упражнения
-- **meal** - Логирование еды, приемы пищи
-- **goal** - Долгосрочные цели
-- **advice** - Коучинг, запросы помощи
-- **study_note** - Обучение, учебные материалы
-- **time_log** - Учет времени
-- **shared_task** - Совместные задачи
-- **focus_session** - Pomodoro сессии
-- **mood_entry** - Эмоциональное состояние
-- **expense** - Финансовые транзакции
-- **travel_plan** - Планирование путешествий
-
-### Формат ответа API:
-```json
-{
-  "response": {
-    "type": "task",
-    "title": "Завершить отчет по проекту",
-    "description": "Завершить и отправить отчет по проекту",
-    "priority": "high",
-    "tags": ["работа", "дедлайн"],
-    "dueDate": "2025-01-10 17:00",
-    "address": null
-  },
-  "session_id": "uuid-string",
-  "type": "structured_json"
-}
-```
-
-## API Эндпоинты
-
-### Основной чат эндпоинт
-```http
-POST /api/chat
-Content-Type: application/json
-
-{
-  "message": "Мне нужно завершить отчет по проекту к пятнице"
-}
-```
-
-### Другие эндпоинты
-- **Получить историю**: `GET /api/history`
-- **Очистить историю**: `POST /api/clear`
-- **Получить модели**: `GET /api/models`
-
-## Интеграция с iOS
-
-### Пример Swift:
-```swift
-struct VoicajResponse: Codable {
-    let response: VoicajData
-    let sessionId: String
-    let type: String
-    
-    enum CodingKeys: String, CodingKey {
-        case response
-        case sessionId = "session_id"
-        case type
-    }
-}
-
-struct VoicajData: Codable {
-    let type: String
-    let title: String
-    let description: String?
-    let priority: String?
-    let tags: [String]?
-    let dueDate: String?
-    let startDate: String?
-    let timestamp: String?
-}
-
-func sendMessage(_ message: String) async throws -> VoicajResponse {
-    let url = URL(string: "http://192.168.1.28:5000/api/chat")!
-    var request = URLRequest(url: url)
-    request.httpMethod = "POST"
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    
-    let body = ["message": message]
-    request.httpBody = try JSONSerialization.data(withJSONObject: body)
-    
-    let (data, _) = try await URLSession.shared.data(for: request)
-    return try JSONDecoder().decode(VoicajResponse.self, from: data)
-}
-```
-
-## Сетевой доступ
-
-### Подключение в локальной сети
-- Устройства должны быть в одной Wi-Fi сети
-- Брандмауэр должен разрешать подключения на порт 5000
-
-### Настройка брандмауэра
-```bash
-# PowerShell от администратора
-New-NetFirewallRule -DisplayName "Voicaj AI Assistant" -Direction Inbound -Protocol TCP -LocalPort 5000 -Action Allow
-```
-
-### Подключение с других устройств
-1. Получите IP сервера: `get_ip.ps1`
-2. Откройте браузер на другом устройстве
-3. Перейдите по адресу: `http://[IP_СЕРВЕРА]:5000`
-
-## Использование
-
-### Локальное использование
-1. **Запустите сервер**: `.\start_server.bat`
-2. **Откройте браузер**: http://localhost:5000
-3. **Начните общение**: Введите сообщение в поле ввода
-
-### Использование по сети
-1. Получите IP сервера: `get_ip.ps1`
-2. Откройте браузер на другом устройстве
-3. Перейдите по адресу: `http://[IP_СЕРВЕРА]:5000`
-
-## База данных
-
-История разговоров сохраняется в SQLite базе `chat_history.db`:
-- Каждая сессия имеет уникальный ID
-- Сохраняются сообщения пользователя и ответы AI
-- История доступна в рамках сессии
-
-## Решение проблем
-
-### Ollama не запускается
-```bash
-# Проверьте установку
-& "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" --version
-
-# Перезапустите сервис
-& "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" serve
-```
-
-### Модель не загружается
-```bash
-# Проверьте доступные модели
-& "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" list
-
-# Загрузите модель заново
-& "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" pull llama3.1:8b
-```
-
-### Не подключается с других устройств
-1. Проверьте IP адрес: `get_ip.ps1`
-2. Убедитесь что устройства в одной сети
-3. Проверьте настройки брандмауэра
-4. Попробуйте отключить антивирус временно
-
-### Медленная работа
-- Закройте другие программы
-- Увеличьте объем RAM
-- Используйте модель меньшего размера (llama3.2:3b)
-
-## Поддержка
-
-При возникновении проблем:
-1. Проверьте логи в консоли
-2. Убедитесь что все компоненты установлены
-3. Проверьте доступность портов 11434 и 5000
-
-## Обновление
-
-### Обновление модели
-```bash
-& "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" pull llama3.1:8b
-```
-
-### Обновление приложения
-- Замените файлы `app.py` и `templates/index.html`
-- Перезапустите сервер
+Route tests substitute a model and use a temporary database. The separate feedback test checks that vague feedback leaves a task’s due date and original record intact. Neither test measures extraction accuracy. For a quality comparison, freeze a Russian-language test set with reference dates and score field values separately from JSON syntax.

@@ -676,9 +676,9 @@
     <div id="feedbackModal" class="modal">
         <div class="modal-content">
             <span class="close" onclick="closeFeedbackModal()">&times;</span>
-            <h3>Обратная связь для обучения модели</h3>
+            <h3>Локальная обратная связь</h3>
             <p style="color: var(--text-secondary); margin-bottom: 1rem;">
-                Помогите улучшить Voicaj LLM! Опишите, что не понравилось в ответе модели.
+                Запрос, ответ и отзыв сохранятся локально в истории. Используйте только вымышленные данные.
             </p>
             
             <div style="background: var(--bg-primary); padding: 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.9rem;">
@@ -911,7 +911,7 @@
                 if (data.error) {
                     alert('Ошибка: ' + data.error);
                 } else {
-                    alert('Спасибо за обратную связь! Модель будет улучшена.');
+                    alert(data.message);
                     closeFeedbackModal();
                 }
             } catch (error) {
