@@ -37,6 +37,8 @@ th,td{padding:10px 3px;border-bottom:1px solid #ddd;text-align:right}
 th:first-child{text-align:left}
 textarea{font-family:monospace}
 @media(max-width:420px){table{font-size:.8rem}}
+@media(max-width:560px){textarea{min-height:calc(7lh + 26px)}}
+@media(max-width:360px){textarea{min-height:calc(9lh + 26px)}}
 </style></head><body><main><header><small>Voicaj · Local extraction</small><h1>What does a correction actually change?</h1><p>A user flags a wrong deadline. The app needs to keep the complaint without treating its own answer as a verified correction.</p></header>
 <h2>Inspect a feedback request</h2><p>Edit the synthetic JSON below. The preview checks required text fields and shows what a successful database write would preserve. It runs in this tab without contacting a server or saving the example.</p>
 <form><label for="raw">Request body</label>
@@ -79,7 +81,8 @@ function render(){
 }
 form.oninput=render
 form.onsubmit=event=>event.preventDefault()
-form.onreset=()=>queueMicrotask(render)
+// Wait until the browser has restored every field's default value.
+form.onreset=()=>setTimeout(render,0)
 form.querySelector('button').onclick=()=>{raw.value="{\"user_input\":\"Call on Friday\",\"feedback\":\" \"}";render()}
 render()
 </script></body></html>
